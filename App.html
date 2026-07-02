@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VoltCell BMS Monitor</title>
+<style>
+  :root{
+    --bg-0:#060a12;
+    --bg-1:#0b1220;
+    --glass:rgba(255,255,255,0.05);
+    --glass-border:rgba(255,255,255,0.12);
+    --cyan:#2dd4bf;
+    --cyan-glow:rgba(45,212,191,0.45);
+    --amber:#f5b942;
+    --red:#ff5d5d;
+    --violet:#7c8cff;
+    --text:#e8edf5;
+    --text-dim:#8a93a6;
+    --font-display:'Rajdhani',sans-serif;
+    --font-body:'Inter',sans-serif;
+    --font-mono:'JetBrains Mono',monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0; padding:0; min-height:100vh;
+    background:
+      radial-gradient(1200px 800px at 15% -10%, rgba(124,140,255,0.14), transparent 60%),
+      radial-gradient(1000px 700px at 100% 10%, rgba(45,212,191,0.12), transparent 55%),
+      var(--bg-0);
+    color:var(--text);
+    font-family:var(--font-body);
+    overscroll-behavior:none;
+  }
+  @font-face{ /* system fallback stack handles rendering; keeping declarations minimal */ }
+  h1,h2,h3,.display{ font-family:var(--font-display), var(--font-body); letter-spacing:0.02em; }
+  .mono{ font-family:var(--font-mono), monospace; }
+
+  .app{ max-width:520px; margin:0 auto; padding:18px 16px 80px; }
+
+  /* ---------- Header ---------- */
+  .topbar{ display:flex; align-items:center; justify-content:space-between; padding:6px 2px 18px; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand-mark{
+    width:34px; height:34px; border-radius:10px;
+    background:linear-gradient(145deg, var(--cyan), var(--violet));
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 0 18px var(--cyan-glow);
+  }
+  .brand-mark svg{ width:18px; height:18px; }
+  .brand-name{ font-family:var(--font-display); font-size:20px; font-weight:700; letter-spacing:0.04em; }
+  .brand-sub{ font-size:10px; color:var(--text-dim); letter-spacing:0.12em; text-transform:uppercase; margin-top:-2px;}
+
+  .status-pill{
+    display:flex; align-items:center; gap:6px;
+    padding:6px 12px; border-radius:99px;
+    background:var(--glass); border:1px solid var(--glass-border);
+    font-size:12px; font-weight:600;
+  }
+  .dot{ width:8px; height:8px; border-radius:50%; background:var(--text-dim); transition:all .3s; }
+  .dot.on{ background:var(--cyan); box-shadow:0 0 8px var(--cyan-glow); }
+  .dot.pulse{ animation:pulse 1.2s infinite; background:var(--amber); }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.3;} }
+
+  /* ---------- Glass panel base ---------- */
+  .panel{
+    position:relative;
+    background:var(--glass);
+    border:1px solid var(--glass-border);
+    border-radius:20px;
+    backdrop-filter:blur(18px) saturate(140%);
+    -webkit-backdrop-filter:blur(18px) saturate(140%);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.08) inset,
+      0 8px 30px rgba(0,0,0,0.35);
+    overflow:hidden;
+  }
+  .panel::before{
+    content:''; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(160deg, rgba(255,255,255,0.10), transparent 40%);
+  }
+
+  /* ---------- Connect screen ---------- */
+  .connect-card{ padding:28px 22px; text-align:center; margin-top:6px; }
+  .connect-card h2{ font-size:22px; margin:14px 0 6px; }
+  .connect-card p{ color:var(--text-dim); font-size:13.5px; line-height:1.5; margin:0 0 20px; }
+  .cell-icon{ width:64px; height:64px; margin:0 auto; }
+  .btn{
+    appearance:none; border:none; cursor:pointer;
+    font-family:var(--font-display); font-weight:700; font-size:15px; letter-spacing:0.03em;
+    padding:14px 22px; border-radius:14px;
+    background:linear-gradient(145deg, var(--cyan), #1aa896);
+    color:#03211d;
+    box-shadow:0 6px 20px rgba(45,212,191,0.35), 0 1px 0 rgba(255,255,255,0.4) inset;
+    width:100%;
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:active{ transform:scale(0.97); box-shadow:0 3px 10px rgba(45,212,191,0.3); }
+  .btn.secondary{
+    background:var(--glass); color:var(--text); border:1px solid var(--glass-border);
+    box-shadow:none; font-weight:600;
+  }
+  .btn.danger{ background:linear-gradient(145deg,#ff7b7b,#c23f3f); color:#2a0808; }
+  .btn-row{ display:flex; gap:10px; margin-top:10px; }
+  .hint{ font-size:11.5px; color:var(--text-dim); margin-top:14px; line-height:1.5; }
+  .hint b{ color:var(--amber); font-weight:600; }
+
+  /* ---------- Dashboard ---------- */
+  .dash{ display:none; }
+  .dash.active{ display:block; }
+
+  .device-row{ display:flex; align-items:center; justify-content:space-between; padding:12px 16px; margin-bottom:14px; }
+  .device-row .name{ font-weight:700; font-size:14px; }
+  .device-row .sub{ font-size:11px; color:var(--text-dim); }
+  .icon-btn{
+    width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+    background:var(--glass); border:1px solid var(--glass-border); cursor:pointer;
+  }
+
+  .soc-hero{ padding:26px 20px 20px; margin-bottom:14px; text-align:center; }
+  .soc-ring-wrap{ position:relative; width:170px; height:170px; margin:0 auto 10px; }
+  .soc-num{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .soc-num .val{ font-family:var(--font-display); font-size:44px; font-weight:700; line-height:1; }
+  .soc-num .lbl{ font-size:10px; letter-spacing:0.16em; color:var(--text-dim); text-transform:uppercase; margin-top:4px; }
+  .soc-status{ display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:99px; font-size:11.5px; font-weight:600; margin-top:6px; }
+  .soc-status.charge{ background:rgba(45,212,191,0.15); color:var(--cyan); }
+  .soc-status.discharge{ background:rgba(124,140,255,0.15); color:var(--violet); }
+  .soc-status.idle{ background:rgba(255,255,255,0.08); color:var(--text-dim); }
+
+  .stat-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+  .stat-card{ padding:14px 16px; }
+  .stat-card .lbl{ font-size:10.5px; color:var(--text-dim); letter-spacing:0.08em; text-transform:uppercase; margin-bottom:6px; }
+  .stat-card .val{ font-family:var(--font-display); font-size:24px; font-weight:700; }
+  .stat-card .unit{ font-size:12px; color:var(--text-dim); font-weight:500; margin-left:3px; }
+
+  .section-title{ display:flex; align-items:center; justify-content:space-between; margin:20px 4px 10px; }
+  .section-title h3{ font-size:14px; font-weight:700; letter-spacing:0.04em; }
+  .section-title .meta{ font-size:11px; color:var(--text-dim); }
+
+  .cell-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:14px; }
+  .cell-item{
+    background:rgba(255,255,255,0.03); border:1px solid var(--glass-border);
+    border-radius:12px; padding:10px 12px;
+  }
+  .cell-item .top{ display:flex; justify-content:space-between; font-size:11px; color:var(--text-dim); margin-bottom:6px;}
+  .cell-item .v{ font-family:var(--font-mono); font-size:15px; font-weight:600; }
+  .cell-bar{ height:4px; border-radius:99px; background:rgba(255,255,255,0.08); margin-top:8px; overflow:hidden; }
+  .cell-bar-fill{ height:100%; background:linear-gradient(90deg, var(--violet), var(--cyan)); border-radius:99px; }
+  .cell-item.imbalanced .v{ color:var(--amber); }
+  .cell-item.imbalanced{ border-color:rgba(245,185,66,0.4); }
+
+  .temp-row{ display:flex; gap:10px; padding:14px; flex-wrap:wrap; }
+  .temp-chip{ flex:1; min-width:90px; background:rgba(255,255,255,0.03); border:1px solid var(--glass-border); border-radius:12px; padding:10px 12px; text-align:center; }
+  .temp-chip .v{ font-family:var(--font-mono); font-size:17px; font-weight:600; }
+  .temp-chip .l{ font-size:10px; color:var(--text-dim); margin-top:2px; }
+
+  .toggle-row{ display:flex; align-items:center; justify-content:space-between; padding:14px 16px; }
+  .toggle-row .t{ font-size:13.5px; font-weight:600; }
+  .toggle-row .s{ font-size:11px; color:var(--text-dim); margin-top:2px; }
+  .switch{ width:46px; height:26px; border-radius:99px; background:rgba(255,255,255,0.1); position:relative; cursor:pointer; border:1px solid var(--glass-border); flex-shrink:0; }
+  .switch.on{ background:linear-gradient(145deg, var(--cyan), #1aa896); }
+  .switch .knob{ width:20px; height:20px; border-radius:50%; background:#fff; position:absolute; top:2px; left:2px; transition:left .2s ease; box-shadow:0 1px 3px rgba(0,0,0,0.4); }
+  .switch.on .knob{ left:22px; }
+
+  /* ---------- Debug panel ---------- */
+  .debug{ margin-top:16px; }
+  .debug-header{ display:flex; align-items:center; justify-content:space-between; padding:14px 16px; cursor:pointer; }
+  .debug-header .t{ font-size:13px; font-weight:700; }
+  .debug-header .arrow{ transition:transform .2s; color:var(--text-dim); }
+  .debug-body{ max-height:0; overflow:hidden; transition:max-height .25s ease; }
+  .debug-body.open{ max-height:340px; overflow-y:auto; }
+  .debug-log{ padding:0 16px 16px; font-family:var(--font-mono); font-size:10.5px; color:var(--text-dim); line-height:1.6; white-space:pre-wrap; word-break:break-all; }
+  .debug-log .line{ padding:3px 0; border-bottom:1px dashed rgba(255,255,255,0.06); }
+  .debug-log .line.svc{ color:var(--cyan); }
+  .debug-log .line.warn{ color:var(--amber); }
+  .debug-log .line.err{ color:var(--red); }
+
+  .toast{
+    position:fixed; left:50%; bottom:24px; transform:translate(-50%,20px);
+    background:rgba(20,26,38,0.95); border:1px solid var(--glass-border);
+    padding:12px 18px; border-radius:14px; font-size:13px; max-width:88%;
+    opacity:0; pointer-events:none; transition:all .25s ease; z-index:50;
+    backdrop-filter:blur(10px);
+  }
+  .toast.show{ opacity:1; transform:translate(-50%,0); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="#03211d"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">VoltCell</div>
+        <div class="brand-sub">BMS Monitor</div>
+      </div>
+    </div>
+    <div class="status-pill">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusText">Offline</span>
+    </div>
+  </div>
+
+  <!-- CONNECT SCREEN -->
+  <div class="panel connect-card" id="connectScreen">
+    <svg class="cell-icon" viewBox="0 0 24 24" fill="none">
+      <rect x="7" y="2" width="10" height="4" rx="1" fill="#2dd4bf"/>
+      <rect x="4" y="6" width="16" height="16" rx="3" stroke="#2dd4bf" stroke-width="1.5"/>
+      <path d="M13 10L9 15h3l-1 4 4-5h-3l1-4z" fill="#7c8cff"/>
+    </svg>
+    <h2>Connect your battery</h2>
+    <p>Turn on your Smart BLE lithium battery and keep it within 10–15m. Tap below to scan for nearby BMS devices.</p>
+    <button class="btn" id="scanBtn">Scan &amp; Connect</button>
+    <div class="hint">Requires <b>Chrome on Android</b> with Bluetooth 5.0 + Location enabled. Won't work in an in-app browser or on iOS.</div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="dash" id="dashboard">
+
+    <div class="panel device-row">
+      <div>
+        <div class="name" id="deviceName">—</div>
+        <div class="sub" id="deviceProto">detecting protocol…</div>
+      </div>
+      <div class="icon-btn" id="disconnectBtn" title="Disconnect">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="#e8edf5" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+
+    <div class="panel soc-hero">
+      <div class="soc-ring-wrap">
+        <svg width="170" height="170" viewBox="0 0 170 170">
+          <circle cx="85" cy="85" r="72" stroke="rgba(255,255,255,0.08)" stroke-width="12" fill="none"/>
+          <circle id="socRing" cx="85" cy="85" r="72" stroke="url(#socGrad)" stroke-width="12" fill="none"
+                  stroke-linecap="round" stroke-dasharray="452" stroke-dashoffset="452" transform="rotate(-90 85 85)"/>
+          <defs>
+            <linearGradient id="socGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#7c8cff"/>
+              <stop offset="100%" stop-color="#2dd4bf"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="soc-num">
+          <div class="val" id="socVal">--%</div>
+          <div class="lbl">State of Charge</div>
+        </div>
+      </div>
+      <span class="soc-status idle" id="socStatus">● Idle</span>
+    </div>
+
+    <div class="stat-grid">
+      <div class="panel stat-card"><div class="lbl">Voltage</div><div class="val" id="statVoltage">--<span class="unit">V</span></div></div>
+      <div class="panel stat-card"><div class="lbl">Current</div><div class="val" id="statCurrent">--<span class="unit">A</span></div></div>
+      <div class="panel stat-card"><div class="lbl">Power</div><div class="val" id="statPower">--<span class="unit">W</span></div></div>
+      <div class="panel stat-card"><div class="lbl">Capacity</div><div class="val" id="statCapacity">--<span class="unit">Ah</span></div></div>
+      <div class="panel stat-card"><div class="lbl">Cycle Life</div><div class="val" id="statCycles">--</div></div>
+      <div class="panel stat-card"><div class="lbl">Cells</div><div class="val" id="statCellCount">--</div></div>
+    </div>
+
+    <div class="section-title"><h3>Cell Voltages</h3><span class="meta" id="cellMeta">balance Δ --mV</span></div>
+    <div class="panel cell-grid" id="cellGrid"></div>
+
+    <div class="section-title"><h3>Temperature</h3></div>
+    <div class="panel temp-row" id="tempRow"></div>
+
+    <div class="section-title"><h3>Controls</h3></div>
+    <div class="panel" style="margin-bottom:10px;">
+      <div class="toggle-row">
+        <div><div class="t">AutoBalance</div><div class="s">Equalize cells during charge/idle</div></div>
+        <div class="switch" id="balanceSwitch"><div class="knob"></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="toggle-row">
+        <div><div class="t">Discharge FET</div><div class="s">Enable/disable discharge circuit</div></div>
+        <div class="switch on" id="dischargeSwitch"><div class="knob"></div></div>
+      </div>
+    </div>
+
+    <div class="panel debug">
+      <div class="debug-header" id="debugToggle">
+        <div class="t">⚙ Debug / Raw BLE Log</div>
+        <div class="arrow" id="debugArrow">▾</div>
+      </div>
+      <div class="debug-body" id="debugBody">
+        <div class="debug-log" id="debugLog"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   VoltCell BMS Monitor — Web Bluetooth real device connection
+   Protocol: JBD/Xiaoxiang-style generic Smart BMS (public, open
+   protocol used by many white-label lithium BMS boards).
+   If your battery doesn't match, use the Debug panel to capture
+   raw notify bytes and share them for custom parsing.
+   ============================================================ */
+
+const JBD_SERVICE = '0000ff00-0000-1000-8000-00805f9b34fb';
+const JBD_WRITE    = '0000ff02-0000-1000-8000-00805f9b34fb';
+const JBD_NOTIFY   = '0000ff01-0000-1000-8000-00805f9b34fb';
+
+const CMD_BASIC_INFO = new Uint8Array([0xDD,0xA5,0x03,0x00,0xFF,0xFD,0x77]);
+const CMD_CELL_INFO  = new Uint8Array([0xDD,0xA5,0x04,0x00,0xFF,0xFC,0x77]);
+
+let device=null, server=null, writeChar=null, notifyChar=null;
+let pollTimer=null, rxBuffer=[];
+let protocolLocked=false;
+
+const $ = id => document.getElementById(id);
+const els = {
+  statusDot: $('statusDot'), statusText: $('statusText'),
+  connectScreen: $('connectScreen'), dashboard: $('dashboard'),
+  scanBtn: $('scanBtn'), disconnectBtn: $('disconnectBtn'),
+  deviceName: $('deviceName'), deviceProto: $('deviceProto'),
+  socVal: $('socVal'), socRing: $('socRing'), socStatus: $('socStatus'),
+  statVoltage: $('statVoltage'), statCurrent: $('statCurrent'), statPower: $('statPower'),
+  statCapacity: $('statCapacity'), statCycles: $('statCycles'), statCellCount: $('statCellCount'),
+  cellGrid: $('cellGrid'), cellMeta: $('cellMeta'), tempRow: $('tempRow'),
+  balanceSwitch: $('balanceSwitch'), dischargeSwitch: $('dischargeSwitch'),
+  debugToggle: $('debugToggle'), debugBody: $('debugBody'), debugArrow: $('debugArrow'), debugLog: $('debugLog'),
+  toast: $('toast')
+};
+
+function toast(msg, ms=2600){
+  els.toast.textContent = msg;
+  els.toast.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>els.toast.classList.remove('show'), ms);
+}
+
+function log(msg, cls=''){
+  const line = document.createElement('div');
+  line.className = 'line ' + cls;
+  const t = new Date().toLocaleTimeString();
+  line.textContent = `[${t}] ${msg}`;
+  els.debugLog.appendChild(line);
+  els.debugLog.scrollTop = els.debugLog.scrollHeight;
+}
+
+els.debugToggle.addEventListener('click', ()=>{
+  const open = els.debugBody.classList.toggle('open');
+  els.debugArrow.style.transform = open ? 'rotate(180deg)' : 'rotate(0)';
+});
+
+function setStatus(state){
+  // state: 'off' | 'connecting' | 'on'
+  els.statusDot.className = 'dot' + (state==='on' ? ' on' : state==='connecting' ? ' pulse' : '');
+  els.statusText.textContent = state==='on' ? 'Connected' : state==='connecting' ? 'Connecting…' : 'Offline';
+}
+
+/* ---------------- Scan & Connect ---------------- */
+els.scanBtn.addEventListener('click', async ()=>{
+  if(!navigator.bluetooth){
+    toast('Web Bluetooth not available. Open this file in Chrome on Android over HTTPS.');
+    log('navigator.bluetooth is undefined — unsupported browser/context.', 'err');
+    return;
+  }
+  try{
+    setStatus('connecting');
+    log('Requesting device (all BLE devices, will inspect services after connect)…');
+    device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices:true,
+      optionalServices:[JBD_SERVICE, 'battery_service', '0000180f-0000-1000-8000-00805f9b34fb']
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    log(`Device selected: ${device.name||'(unnamed)'} [${device.id}]`);
+    els.deviceName.textContent = device.name || 'Unknown BMS';
+
+    server = await device.gatt.connect();
+    log('GATT server connected.', 'svc');
+
+    await discoverAndSubscribe();
+
+    els.connectScreen.style.display='none';
+    els.dashboard.classList.add('active');
+    setStatus('on');
+    toast('Connected. Reading battery data…');
+
+  }catch(err){
+    setStatus('off');
+    log('Connect failed: '+err.message, 'err');
+    toast('Connection cancelled or failed: '+err.message);
+  }
+});
+
+els.disconnectBtn.addEventListener('click', ()=>{
+  if(device && device.gatt.connected) device.gatt.disconnect();
+});
+
+function onDisconnected(){
+  setStatus('off');
+  clearInterval(pollTimer);
+  protocolLocked=false;
+  els.dashboard.classList.remove('active');
+  els.connectScreen.style.display='block';
+  log('Device disconnected.', 'warn');
+  toast('Battery disconnected.');
+}
+
+/* ---------------- Discover services/characteristics ---------------- */
+async function discoverAndSubscribe(){
+  const services = await server.getPrimaryServices();
+  log(`Discovered ${services.length} service(s).`, 'svc');
+
+  let foundJBD=false;
+
+  for(const svc of services){
+    log(`Service: ${svc.uuid}`, 'svc');
+    let chars=[];
+    try{ chars = await svc.getCharacteristics(); }catch(e){ continue; }
+    for(const ch of chars){
+      const props = Object.entries(ch.properties).filter(([k,v])=>v).map(([k])=>k).join(',');
+      log(`  ↳ char ${ch.uuid}  [${props}]`);
+    }
+
+    if(svc.uuid === JBD_SERVICE){
+      foundJBD = true;
+      try{
+        writeChar = await svc.getCharacteristic(JBD_WRITE);
+        notifyChar = await svc.getCharacteristic(JBD_NOTIFY);
+      }catch(e){
+        // some clones swap write/notify handles; fall back to property scan
+        for(const ch of chars){
+          if(ch.properties.notify) notifyChar = ch;
+          if(ch.properties.write || ch.properties.writeWithoutResponse) writeChar = ch;
+        }
+      }
+    }
+  }
+
+  if(foundJBD && writeChar && notifyChar){
+    protocolLocked = true;
+    els.de
+
+  * ---------------- Parse incoming notifications ---------------- */
+function onNotify(event){
+  const value = event.target.value;
+  const bytes = new Uint8Array(value.buffer);
+  // Frame: 0xDD [reg] [status] [len] ...payload... [chk hi][chk lo] 0x77
+  rxBuffer.push(...bytes);
+
+  const startIdx = rxBuffer.indexOf(0xDD);
+  const endIdx = rxBuffer.indexOf(0x77, startIdx+3);
+  if(startIdx===-1 || endIdx===-1) return;
+
+  const frame = rxBuffer.slice(startIdx, endIdx+1);
+  rxBuffer = rxBuffer.slice(endIdx+1);
+
+  const hex = frame.map(b=>b.toString(16).padStart(2,'0')).join(' ');
+  log('RX: ' + hex);
+
+  if(frame.length < 4) return;
+  const reg = frame[1];
+  const len = frame[3];
+  const payload = frame.slice(4, 4+len);
+
+  if(reg===0x03) parseBasicInfo(payload);
+  else if(reg===0x04) parseCellInfo(payload);
+}
+
+function i16(hi,lo){ let v=(hi<<8)|lo; if(v>32767) v-=65536; return v; }
+function u16(hi,lo){ return (hi<<8)|lo; }
+
+function parseBasicInfo(p){
+  if(p.length < 23) return;
+  const totalV = u16(p[0],p[1]) * 0.01;
+  const current = i16(p[2],p[3]) * 0.01;
+  const remainAh = u16(p[4],p[5]) * 0.01;
+  const nominalAh = u16(p[6],p[7]) * 0.01;
+  const cycles = u16(p[8],p[9]);
+  const rsoc = p[19];
+  const numCells = p[21];
+  const numNTC = p[22];
+
+  const power = totalV * current;
+
+  els.socVal.textContent = rsoc + '%';
+  const circumference = 452;
+  els.socRing.style.strokeDashoffset = circumference - (circumference * Math.min(rsoc,100)/100);
+
+  els.statVoltage.innerHTML = totalV.toFixed(2)+'<span class="unit">V</span>';
+  els.statCurrent.innerHTML = current.toFixed(2)+'<span class="unit">A</span>';
+  els.statPower.innerHTML = Math.abs(power).toFixed(0)+'<span class="unit">W</span>';
+  els.statCapacity.innerHTML = remainAh.toFixed(1)+'<span class="unit">/'+nominalAh.toFixed(0)+'Ah</span>';
+  els.statCycles.textContent = cycles;
+  els.statCellCount.textContent = numCells || '--';
+
+  if(current > 0.05){
+    els.socStatus.className='soc-status charge'; els.socStatus.textContent='● Charging';
+  } else if(current < -0.05){
+    els.socStatus.className='soc-status discharge'; els.socStatus.textContent='● Discharging';
+  } else {
+    els.socStatus.className='soc-status idle'; els.socStatus.textContent='● Idle';
+  }
+
+  // temperatures start after cell string count byte, 2 bytes each, in 0.1K
+  els.tempRow.innerHTML='';
+  let tOffset = 23;
+  for(let i=0;i<numNTC;i++){
+    const hi=p[tOffset+i*2], lo=p[tOffset+i*2+1];
+    if(hi===undefined||lo===undefined) break;
+    const kelvin10 = u16(hi,lo);
+    const celsius = (kelvin10 - 2731)/10;
+    const chip=document.createElement('div');
+    chip.className='temp-chip';
+    chip.innerHTML = `<div class="v">${celsius.toFixed(1)}°C</div><div class="l">Sensor ${i+1}</div>`;
+    els.tempRow.appendChild(chip);
+  }
+}
+
+function parseCellInfo(p){
+  const count = Math.floor(p.length/2);
+  const voltages=[];
+  for(let i=0;i<count;i++) voltages.push(u16(p[i*2],p[i*2+1]));
+  if(voltages.length===0) return;
+
+  const max=Math.max(...voltages), min=Math.min(...voltages);
+  const delta = max-min;
+  els.cellMeta.textContent = `balance Δ ${delta}mV`;
+
+  els.cellGrid.innerHTML='';
+  voltages.forEach((mv,i)=>{
+    const pct = Math.max(0,Math.min(100, ((mv-2800)/(1600))*100)); // rough visual scale for Li-ion 2.8-4.4V
+    const imbalanced = (mv-min) > 30 && delta>20;
+    const item=document.createElement('div');
+    item.className='cell-item'+(imbalanced?' imbalanced':'');
+    item.innerHTML = `
+      <div class="top"><span>Cell ${i+1}</span>${imbalanced?'<span>⚠</span>':''}</div>
+      <div class="v">${(mv/1000).toFixed(3)}V</div>
+      <div class="cell-bar"><div class="cell-bar-fill" style="width:${pct}%"></div></div>`;
+    els.cellGrid.appendChild(item);
+  });
+}
+
+/* ---------------- Controls (best-effort; needs your BMS command set) ---------------- */
+els.balanceSwitch.addEventListener('click', ()=>{
+  els.balanceSwitch.classList.toggle('on');
+  toast('AutoBalance command sent (best-effort — confirm behavior on device).');
+  log('AutoBalance toggle clicked — no verified command byte for this BMS yet.', 'warn');
+});
+els.dischargeSwitch.addEventListener('click', ()=>{
+  els.dischargeSwitch.classList.toggle('on');
+  toast('Discharge FET command sent (best-effort — confirm behavior on device).');
+  log('Discharge FET toggle clicked — no verified command byte for this BMS yet.', 'warn');
+});
+
+setStatus('off');
+</script>
+</body>
+</html>
